@@ -13,10 +13,6 @@ public class ControleurTopDown : MonoBehaviour
         {
             _rb = GetComponent<Rigidbody>();
         }
-        if (_rb == null)
-        {
-            _rb = gameObject.AddComponent<Rigidbody>();
-        }
         if (!TryGetComponent<Rigidbody>(out _rb))
         {
             _rb = gameObject.AddComponent<Rigidbody>();

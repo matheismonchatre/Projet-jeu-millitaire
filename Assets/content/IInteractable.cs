@@ -1,9 +1,10 @@
-// ~15 lignes | Interface (pas de MonoBehaviour)
+using UnityEngine;
+
+// Une interface ne peut pas contenir de champs ([SerializeField], [Header]...).
+// Ces champs sont maintenant dans chaque script qui l'utilise (HackScreen, etc.).
 public interface IInteractable
 {
-    string Prompt { get; }       // Texte affiché ("Pirater le terminal")
-    float HoldDuration { get; }  // 0 = instantané, sinon durée en secondes
-    bool CanInteract { get; }    // false = invite grisée
-    void Interact();             // Action déclenchée
-    // Optionnel plus tard : void OnFocus(); void OnUnfocus();
+    string InteractionPrompt { get; }
+    bool CanInteract(GameObject interactor);
+    void Interact(GameObject interactor);
 }

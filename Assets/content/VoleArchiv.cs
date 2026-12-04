@@ -1,7 +1,6 @@
 using System.Collections;
 using UnityEngine;
 
-/// <summary>Zone des archives : reste 10 s dedans après avoir appuyé sur E pour les voler.</summary>
 public class VoleArchiv : MonoBehaviour, IInteractable
 {
     [Header("Zone et Gizmo (Cercle)")]
@@ -11,8 +10,8 @@ public class VoleArchiv : MonoBehaviour, IInteractable
 
     [Header("Vol")]
     [SerializeField] private float volDuration = 10f;
-    [SerializeField] private bool declencheAlerte = true; // les gardes passent en mode aléatoire
-    [SerializeField] private GameObject objetArchive;     // disparaît une fois volé (optionnel)
+    [SerializeField] private bool declencheAlerte = true; 
+    [SerializeField] private GameObject objetArchive;     
 
     private bool _isStealing;
     private bool _alreadyStolen;
@@ -23,21 +22,21 @@ public class VoleArchiv : MonoBehaviour, IInteractable
     {
         get
         {
-            if (_alreadyStolen) return "Archives volées";
-            if (_isStealing) return "Récupération... " + Mathf.RoundToInt(_progress * 100f) + "%";
-            return "[E] Voler les archives";
+            if (_alreadyStolen) return "";
+            if (_isStealing) return "Récupération des archives... reste dans la zone";
+            return Player_controler.Prompt("Voler les archives");
         }
     }
 
     public bool CanInteract(GameObject interactor)
     {
-        if (_alreadyStolen || _isStealing) return false;
+        if (_alreadyStolen) return false;
         return Player_controler.DistanceHorizontale(transform.position, interactor.transform.position) <= volRange;
     }
 
     public void Interact(GameObject interactor)
     {
-        if (!CanInteract(interactor)) return;
+        if (_isStealing || !CanInteract(interactor)) return;
 
         _playerTransform = interactor.transform;
         StartCoroutine(VolRoutine());
@@ -57,21 +56,24 @@ public class VoleArchiv : MonoBehaviour, IInteractable
                 Debug.Log("Vol annulé : tu as quitté la zone !");
                 _isStealing = false;
                 _progress = 0f;
+                Player_controler.FinProgression();
                 yield break;
             }
 
             timer += Time.deltaTime;
             _progress = timer / volDuration;
+            Player_controler.DefinirProgression(_progress);
             yield return null;
         }
 
         _isStealing = false;
         _alreadyStolen = true;
+        Player_controler.FinProgression();
 
         if (objetArchive != null) objetArchive.SetActive(false);
 
         GameState.Instance.ArchivesRecuperees();
-        if (declencheAlerte) GameState.Instance.LancerAlerte();
+        if (declencheAlerte) GameState.Instance.LancerAlerte(transform.position); 
     }
 
     private void OnDrawGizmos()

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Porte qui s'ouvre en tournant sur Y. À mettre sur le PIVOT (charnière). Chaque porte a un nom.</summary>
 public class Porte : MonoBehaviour
 {
     private static readonly List<Porte> s_portes = new List<Porte>();
@@ -10,7 +9,7 @@ public class Porte : MonoBehaviour
     [SerializeField] private string _nomPorte = "Porte1";
 
     [Header("Ouverture (rotation sur Y)")]
-    [SerializeField] private Vector3 _rotationOuverte = new Vector3(0f, 90f, 0f); // essaie -90 si elle s'ouvre dans l'autre sens
+    [SerializeField] private Vector3 _rotationOuverte = new Vector3(0f, 90f, 0f); 
     [SerializeField] private float _vitesseOuverture = 2.5f;
 
     private Quaternion _rotationFermee;
@@ -28,7 +27,6 @@ public class Porte : MonoBehaviour
         _rotationCible = _rotationFermee * Quaternion.Euler(_rotationOuverte);
     }
 
-    // Ouvre toutes les portes qui portent ce nom (utilisé par PressBTN et HackScreen)
     public static bool OuvrirParNom(string nom)
     {
         if (string.IsNullOrEmpty(nom))

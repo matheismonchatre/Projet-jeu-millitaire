@@ -458,11 +458,13 @@ MonoBehaviour:
   _tempsAttente: 1.5
   _allerRetour: 0
   _aleatoire: 0
+  _margeArrivee: 0.5
   _vitesseRotation: 6
   _delaiEntreRegards: {x: 3, y: 6}
   _angleRegard: 60
   _vitesseRegard: 120
   _dureeRegard: 1
+  _afficherLogs: 1
 --- !u!114 &5660151303434421387
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -478,6 +480,10 @@ MonoBehaviour:
   _multiplicateurVitesseAlerte: 1.05
   _multiplicateurConeAlerte: 1.3
   _delaiPerte: 2
+  _rayonRecherche: 5
+  _nbPointsRecherche: 3
+  _attenteRecherche: 1.5
+  _afficherLogs: 1
 --- !u!114 &605677143162021879
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -497,16 +503,24 @@ MonoBehaviour:
   _obstacles:
     serializedVersion: 2
     m_Bits: 4294967295
+  _corpsVisibleMinimum: 0.15
+  _montrerPointsCorps: 1
   _multiplicateurCone: 2
   _multiplicateurVitesse: 1.2
   _acceleration: 2
   _rayonCapture: 1.5
   _multiplicateurAngle: 1.5
   _cadenceTir: 1
+  _multiplicateurVitesseTireur: 0.5
+  _distanceArretTir: 4
   _prefabBalle: {fileID: 0}
   _pointTir: {fileID: 0}
   _rayonCaptureCachette: 1.2
   _tempsMemoire: 8
+  _sonRepere: {fileID: 8300000, guid: 3b1a6b8cfa3f98b47bd7a6eca6c4d1c8, type: 3}
+  _sonTir: {fileID: 8300000, guid: 535789e6829c0ff47a8bcfac487078be, type: 3}
+  _volumeSons: 1
+  _distanceSonMax: 25
   _vitesseRotation: 8
   _couleurCone: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   _couleurConeAction: {r: 1, g: 0.5, b: 0, a: 1}

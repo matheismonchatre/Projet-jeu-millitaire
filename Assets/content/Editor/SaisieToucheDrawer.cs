@@ -1,7 +1,6 @@
 using UnityEditor;
 using UnityEngine;
 
-// Ce script doit rester dans un dossier nommé "Editor".
 [CustomPropertyDrawer(typeof(SaisieToucheAttribute))]
 public class SaisieToucheDrawer : PropertyDrawer
 {
@@ -19,10 +18,9 @@ public class SaisieToucheDrawer : PropertyDrawer
         bool ecoute = GUIUtility.keyboardControl == id;
         Event e = Event.current;
 
-        // On attend une touche
         if (ecoute && e.type == EventType.KeyDown && e.keyCode != KeyCode.None)
         {
-            if (e.keyCode != KeyCode.Escape) // Échap = annuler
+            if (e.keyCode != KeyCode.Escape) 
             {
                 int index = System.Array.IndexOf(property.enumNames, e.keyCode.ToString());
                 if (index >= 0) property.enumValueIndex = index;
@@ -38,7 +36,7 @@ public class SaisieToucheDrawer : PropertyDrawer
 
         if (GUI.Button(zone, texte))
         {
-            GUIUtility.keyboardControl = id; // on passe en mode écoute
+            GUIUtility.keyboardControl = id; 
         }
     }
 }

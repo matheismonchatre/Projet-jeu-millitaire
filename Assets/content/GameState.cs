@@ -4,17 +4,14 @@ using UnityEngine.SceneManagement;
 
 public enum EtatJeu { Menu, EnCours, Pause, Victoire, Defaite }
 
-/// <summary>Le maître du jeu : valide la victoire ou la défaite. À mettre UNE fois dans la scène.</summary>
 public class GameState : MonoBehaviour
 {
     public static GameState Instance { get; private set; }
 
-    // Les autres scripts (UiStage...) écoutent ces événements
     public static event Action<EtatJeu> OnEtatChange;
-    public static event Action<int, int> OnViesChange;   // vies restantes, vies max
-    public static event Action<bool> OnArchivesChange;  // archives volées ou non
+    public static event Action<int, int> OnViesChange;   
+    public static event Action<bool> OnArchivesChange;
 
-    // Reste en mémoire quand on recharge la scène (pour "Relancer" sans repasser par le menu)
     private static bool s_relancerDirectement;
 
     [SerializeField] private int _viesMax = 3;
@@ -28,14 +25,21 @@ public class GameState : MonoBehaviour
 
     private int _touches;
 
+    public static bool PartieEnCours => Instance == null || Instance.EnCours;
+
     private void Awake()
     {
         Instance = this;
+        Time.timeScale = 0f; 
     }
 
     private void OnDestroy()
     {
-        if (Instance == this) Instance = null;
+        if (Instance == this)
+        {
+            Instance = null;
+            Time.timeScale = 1f; 
+        }
     }
 
     private void Start()
@@ -54,7 +58,7 @@ public class GameState : MonoBehaviour
     private void ChangerEtat(EtatJeu nouvelEtat)
     {
         Etat = nouvelEtat;
-        Time.timeScale = (nouvelEtat == EtatJeu.EnCours) ? 1f : 0f; // 0 = tout est gelé
+        Time.timeScale = (nouvelEtat == EtatJeu.EnCours) ? 1f : 0f;
         OnEtatChange?.Invoke(nouvelEtat);
     }
 
@@ -62,6 +66,7 @@ public class GameState : MonoBehaviour
 
     public void LancerPartie()
     {
+        if (Etat == EtatJeu.EnCours) return; 
         _touches = 0;
         ArchivesVolees = false;
         RaisonFin = "";
@@ -118,11 +123,16 @@ public class GameState : MonoBehaviour
 
     // ---------- Alerte générale : les gardes passent en mode aléatoire ----------
 
-    public void LancerAlerte()
+    public void LancerAlerte(Vector3 positionArchives)
     {
         foreach (GuardStateMachine garde in FindObjectsByType<GuardStateMachine>(FindObjectsSortMode.None))
         {
             garde.PasserEnAlerte();
+
+            if (garde.EstALInterieur)
+            {
+                garde.RejoindreSalleArchives(positionArchives);
+            }
         }
     }
 

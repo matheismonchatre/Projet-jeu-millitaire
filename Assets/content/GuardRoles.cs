@@ -3,11 +3,7 @@ using UnityEngine.AI;
 
 public enum RoleGarde { Sentinelle, Tireur }
 
-/// <summary>
-/// Cône de vision + comportement du rôle (Sentinelle ou Tireur).
-/// Le garde retrouve le joueur tout seul (Player_controler.Instance) : rien à assigner.
-/// C'est GuardStateMachine qui décide QUAND le garde passe en "action".
-/// </summary>
+
 [RequireComponent(typeof(NavMeshAgent), typeof(GuardPatrol))]
 public class GuardRoles : MonoBehaviour
 {
@@ -18,28 +14,42 @@ public class GuardRoles : MonoBehaviour
     [SerializeField, Range(10f, 180f)] private float _angleVision = 60f;
     [SerializeField] private float _distanceVision = 8f;
     [SerializeField] private float _hauteurYeux = 1f;
-    [SerializeField] private LayerMask _obstacles = ~0; // idéalement : seulement la layer des murs
+    [Tooltip("Layers qui NE bloquent PAS la vue (ex : les autres gardes). Tout le reste (murs, portes...) bloque.")]
+    [SerializeField] private LayerMask _couchesIgnorees; 
 
     [Header("Détection par % du corps visible")]
     [Tooltip("Part du corps du joueur qui doit être visible pour être repéré. 0.15 = 15 % (donc caché à 95 % = pas vu).")]
     [SerializeField, Range(0f, 1f)] private float _corpsVisibleMinimum = 0.15f;
-    [SerializeField] private bool _montrerPointsCorps = true; // lignes vertes/rouges en Gizmo
+    [SerializeField] private bool _montrerPointsCorps = true; 
 
     [Header("Sentinelle")]
-    [SerializeField] private float _multiplicateurCone = 2f;      // le cône double
-    [SerializeField] private float _multiplicateurVitesse = 1.2f; // +20 %
-    [SerializeField] private float _acceleration = 2f;            // vitesse gagnée par seconde
-    [SerializeField] private float _rayonCapture = 1.5f;          // zone de capture (cercle)
+    [SerializeField] private float _agrandissementCone = 1.5f;     
+    [SerializeField] private float _multiplicateurVitesse = 1.2f; 
+    [SerializeField] private float _acceleration = 2f;            
+    [SerializeField] private float _rayonCapture = 1.5f;         
 
     [Header("Tireur")]
-    [SerializeField] private float _multiplicateurAngle = 1.5f;   // champ de vision plus large
-    [SerializeField] private float _cadenceTir = 1f;              // secondes entre deux balles
+    [SerializeField] private float _agrandissementAngleTireur = 1.25f; 
+    [SerializeField] private int _ballesParRafale = 5;            
+    [SerializeField] private float _delaiEntreBalles = 0.15f;     
+    [SerializeField] private float _delaiEntreRafales = 2f;       
+    [SerializeField, Range(0.1f, 1f)] private float _multiplicateurVitesseTireur = 0.5f; 
+    [SerializeField] private float _distanceArretTir = 4f;        
     [SerializeField] private Balle _prefabBalle;
-    [SerializeField] private Transform _pointTir;                 // vide = devant le garde
+    [SerializeField] private Transform _pointTir;                 
 
     [Header("Cachette")]
-    [SerializeField] private float _rayonCaptureCachette = 1.2f;
-    [SerializeField] private float _tempsMemoire = 8f;            // durée pendant laquelle il se souvient
+    [SerializeField] private bool _sentinelleCaptureLaCachette = true; 
+    [SerializeField] private float _rayonDecouverteCachette = 2.2f; 
+    [SerializeField] private float _dureeMemoireCachette = 15f;   
+
+    [Header("Sons (3D)")]
+    [SerializeField] private AudioClip _sonRepere;   
+    [SerializeField] private AudioClip _sonTir;      
+    [SerializeField, Range(0f, 1f)] private float _volumeSons = 1f;
+    [SerializeField] private float _distanceSonMax = 25f;
+    [SerializeField] private float _intervalleSonRepere = 4f;    
+    [SerializeField] private float _distanceAlerteSonore = 15f;  
 
     [Header("Rotation en action")]
     [SerializeField] private float _vitesseRotation = 8f;
@@ -49,12 +59,15 @@ public class GuardRoles : MonoBehaviour
     [SerializeField] private Color _couleurConeAction = new Color(1f, 0.5f, 0f);
     [SerializeField] private Color _couleurCaptureInactive = Color.gray;
 
-    // Points testés sur le corps : 5 hauteurs x 3 côtés = 15 points (chaque point = 6,7 % du corps)
+    [Header("Debug")]
+    [SerializeField] private bool _afficherLogs = true;
+
     private const int NbPoints = 15;
     private static readonly float[] s_hauteurs = { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f };
     private static readonly float[] s_cotes = { -0.8f, 0f, 0.8f };
     private readonly Vector3[] _pointsDebug = new Vector3[NbPoints];
     private readonly bool[] _pointsVisibles = new bool[NbPoints];
+    private readonly RaycastHit[] _impacts = new RaycastHit[16];
     private bool _debugValide;
 
     private NavMeshAgent _agent;
@@ -63,19 +76,25 @@ public class GuardRoles : MonoBehaviour
 
     private bool _enAction;
     private bool _zoneCaptureActive;
-    private bool _sait;            // sait où est le joueur caché
+    private bool _sait;           
     private float _timerMemoire;
     private float _timerTir;
+    private float _timerSonRepere;
+    private int _ballesTirees;
+    private GuardStateMachine _machine;
     private Vector3 _dernierePosition;
 
-    private int _frameVision = -1; // la vision n'est calculée qu'une fois par image
+    private int _frameVision = -1; 
     private bool _resultatVision;
 
-    // La state machine change ce multiplicateur en mode alerte (cône plus grand)
     public float MultiplicateurAlerte { get; set; } = 1f;
 
-    // Part du corps visible à la dernière vérification (0 à 1)
     public float CorpsVisible { get; private set; }
+
+    public Vector3 DernierePosition => _dernierePosition;
+
+    public bool EnPoursuite => _enAction;
+    public void DefinirDernierePosition(Vector3 position) { _dernierePosition = position; }
 
     private Transform Joueur => Player_controler.Instance != null ? Player_controler.Instance.transform : null;
 
@@ -86,7 +105,7 @@ public class GuardRoles : MonoBehaviour
         get
         {
             float m = MultiplicateurAlerte;
-            if (_enAction) m *= (_role == RoleGarde.Sentinelle) ? _multiplicateurCone : _multiplicateurAngle;
+            if (_enAction) m *= (_role == RoleGarde.Sentinelle) ? _agrandissementCone : _agrandissementAngleTireur;
             return Mathf.Min(_angleVision * m, 360f);
         }
     }
@@ -96,7 +115,7 @@ public class GuardRoles : MonoBehaviour
         get
         {
             float m = MultiplicateurAlerte;
-            if (_enAction && _role == RoleGarde.Sentinelle) m *= _multiplicateurCone;
+            if (_enAction && _role == RoleGarde.Sentinelle) m *= _agrandissementCone;
             return _distanceVision * m;
         }
     }
@@ -105,11 +124,14 @@ public class GuardRoles : MonoBehaviour
     {
         _agent = GetComponent<NavMeshAgent>();
         _patrol = GetComponent<GuardPatrol>();
+        _machine = GetComponent<GuardStateMachine>();
+        PreparerModeleBalle();
     }
 
     private void Update()
     {
-        // Le garde oublie la cachette au bout d'un moment
+        if (!GameState.PartieEnCours) return;
+
         if (_sait)
         {
             _timerMemoire -= Time.deltaTime;
@@ -138,7 +160,6 @@ public class GuardRoles : MonoBehaviour
         _debugValide = false;
         CorpsVisible = 0f;
 
-        // 1) Distance et angle (cône)
         Vector3 vers = joueur.position - transform.position;
         vers.y = 0f;
         if (vers.magnitude > DistanceActuelle) return false;
@@ -147,7 +168,6 @@ public class GuardRoles : MonoBehaviour
         avant.y = 0f;
         if (Vector3.Angle(avant, vers) > AngleActuel * 0.5f) return false;
 
-        // 2) Quelle part du corps est visible (pas cachée par un mur) ?
         CorpsVisible = CalculerCorpsVisible(joueur, vers);
         return CorpsVisible > 0f && CorpsVisible >= _corpsVisibleMinimum;
     }
@@ -161,7 +181,7 @@ public class GuardRoles : MonoBehaviour
             : new Bounds(joueur.position + Vector3.up * 0.9f, new Vector3(0.6f, 1.8f, 0.6f));
 
         float rayon = Mathf.Min(b.extents.x, b.extents.z);
-        Vector3 droite = Vector3.Cross(Vector3.up, vers.normalized); // côté du joueur vu depuis le garde
+        Vector3 droite = Vector3.Cross(Vector3.up, vers.normalized);
         Vector3 origine = transform.position + Vector3.up * _hauteurYeux;
 
         int visibles = 0;
@@ -185,27 +205,45 @@ public class GuardRoles : MonoBehaviour
         return visibles / (float)NbPoints;
     }
 
-    // Un point est visible si aucun mur ne se trouve entre l'oeil du garde et lui
+   
     private bool PointVisible(Vector3 origine, Vector3 point, Transform joueur)
     {
-        if (Physics.Linecast(origine, point, out RaycastHit hit, _obstacles, QueryTriggerInteraction.Ignore))
+        Vector3 direction = point - origine;
+        float distance = direction.magnitude;
+        if (distance < 0.01f) return true;
+
+        int masque = ~_couchesIgnorees.value;
+        int nb = Physics.RaycastNonAlloc(origine, direction / distance, _impacts, distance, masque, QueryTriggerInteraction.Ignore);
+
+        float plusProche = float.MaxValue;
+        bool visible = true;
+
+        for (int k = 0; k < nb; k++)
         {
-            return hit.transform.IsChildOf(joueur) || hit.transform.IsChildOf(transform);
+            Transform objet = _impacts[k].transform;
+            if (objet.IsChildOf(transform)) continue; 
+
+            if (_impacts[k].distance < plusProche)
+            {
+                plusProche = _impacts[k].distance;
+                visible = objet.IsChildOf(joueur);    
+            }
         }
-        return true;
+
+        return visible;
     }
 
-    // Le garde voit OU sait où est le joueur (caché)
+  
     public bool ConnaitPosition()
     {
         return _sait || VoitJoueur();
     }
 
-    // Appelé par PlayerHide quand le garde nous a vus nous cacher
+    // Appel par PlayerHide 
     public void MemoriserCachette()
     {
         _sait = true;
-        _timerMemoire = _tempsMemoire;
+        _timerMemoire = _dureeMemoireCachette;
     }
 
     // ---------- Action (appelée par la state machine) ----------
@@ -214,7 +252,11 @@ public class GuardRoles : MonoBehaviour
     {
         _enAction = true;
         _agent.isStopped = false;
-        _timerTir = 0.3f; // petit temps de réaction avant le premier tir
+        _patrol.DefinirRotationExterne(true);
+        _timerTir = 0.3f; 
+        _ballesTirees = 0;
+        EmettreSonRepere();
+        _timerSonRepere = _intervalleSonRepere;
 
         Transform joueur = Joueur;
         if (joueur != null) _dernierePosition = joueur.position;
@@ -225,6 +267,7 @@ public class GuardRoles : MonoBehaviour
         _enAction = false;
         _zoneCaptureActive = false;
         _agent.isStopped = false;
+        _patrol.DefinirRotationExterne(false);
     }
 
     public void UpdateAction()
@@ -235,13 +278,19 @@ public class GuardRoles : MonoBehaviour
         bool voit = VoitJoueur();
         if (voit || _sait) _dernierePosition = joueur.position;
 
+        _timerSonRepere -= Time.deltaTime;
+        if (_timerSonRepere <= 0f)
+        {
+            EmettreSonRepere();
+            _timerSonRepere = _intervalleSonRepere;
+        }
+
         if (_role == RoleGarde.Sentinelle) ActionSentinelle(voit, joueur);
         else ActionTireur(voit, joueur);
     }
 
     private void ActionSentinelle(bool voit, Transform joueur)
     {
-        // Accélération progressive jusqu'à +20 %
         float vitesseCible = _patrol.VitesseDeBase * _patrol.MultiplicateurVitesse * _multiplicateurVitesse;
         _agent.speed = Mathf.MoveTowards(_agent.speed, vitesseCible, _acceleration * Time.deltaTime);
 
@@ -249,7 +298,7 @@ public class GuardRoles : MonoBehaviour
         _agent.SetDestination(_dernierePosition);
         TournerVers(voit ? joueur.position : _agent.steeringTarget);
 
-        // La zone de capture n'est active que si le garde VOIT le joueur
+        
         _zoneCaptureActive = voit;
         if (voit && Player_controler.DistanceHorizontale(transform.position, joueur.position) <= _rayonCapture)
         {
@@ -259,22 +308,46 @@ public class GuardRoles : MonoBehaviour
 
     private void ActionTireur(bool voit, Transform joueur)
     {
+        float vitessePatrouille = _patrol.VitesseDeBase * _patrol.MultiplicateurVitesse;
+
         if (voit)
         {
-            // Il s'arrête, se tourne vers le joueur et tire
-            _agent.isStopped = true;
+            
+            _agent.speed = vitessePatrouille * _multiplicateurVitesseTireur;
+
+            float distance = Player_controler.DistanceHorizontale(transform.position, joueur.position);
+            if (distance > _distanceArretTir)
+            {
+                _agent.isStopped = false;
+                _agent.SetDestination(joueur.position);
+            }
+            else
+            {
+                _agent.isStopped = true; 
+            }
+
             TournerVers(joueur.position);
 
             _timerTir -= Time.deltaTime;
             if (_timerTir <= 0f)
             {
                 Tirer(joueur);
-                _timerTir = _cadenceTir;
+                _ballesTirees++;
+
+                if (_ballesTirees >= _ballesParRafale)
+                {
+                    _ballesTirees = 0;
+                    _timerTir = _delaiEntreRafales;
+                }
+                else
+                {
+                    _timerTir = _delaiEntreBalles;
+                }
             }
         }
         else
         {
-            // Il ne voit plus le joueur : il va vers sa dernière position connue
+            _agent.speed = vitessePatrouille;
             _agent.isStopped = false;
             _agent.SetDestination(_dernierePosition);
             TournerVers(_agent.steeringTarget);
@@ -283,7 +356,11 @@ public class GuardRoles : MonoBehaviour
 
     private void Tirer(Transform joueur)
     {
-        if (_prefabBalle == null) return;
+        if (_prefabBalle == null)
+        {
+            Debug.LogError("[Garde " + name + "] 'Prefab Balle' est vide : il ne peut pas tirer !");
+            return;
+        }
 
         Vector3 origine = _pointTir != null
             ? _pointTir.position
@@ -293,7 +370,29 @@ public class GuardRoles : MonoBehaviour
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.01f) direction = transform.forward;
 
-        Instantiate(_prefabBalle, origine, Quaternion.LookRotation(direction));
+        Balle balle = Instantiate(_prefabBalle, origine, Quaternion.LookRotation(direction));
+        balle.gameObject.SetActive(true);
+        if (_afficherLogs) Debug.Log("[Garde " + name + "] tire (balle " + (_ballesTirees + 1) + "/" + _ballesParRafale + ")");
+        AudioManager.JouerSon3D(_sonTir, origine, _volumeSons, _distanceSonMax);
+    }
+
+    private void PreparerModeleBalle()
+    {
+        if (_role != RoleGarde.Tireur || _prefabBalle == null) return;
+
+        if (_prefabBalle.gameObject.scene.IsValid())
+        {
+            Debug.LogWarning("[Garde " + name + "] 'Prefab Balle' est un objet de la scène : utilise plutôt le PREFAB du dossier Project.");
+            _prefabBalle.gameObject.SetActive(false);
+        }
+    }
+
+    private void EmettreSonRepere()
+    {
+        AudioManager.JouerSon3D(_sonRepere, transform.position, _volumeSons, _distanceSonMax);
+
+        
+        if (_machine != null) GuardStateMachine.EmettreBruit(transform.position, _distanceAlerteSonore, _machine);
     }
 
     private void TournerVers(Vector3 point)
@@ -306,15 +405,22 @@ public class GuardRoles : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, cible, _vitesseRotation * Time.deltaTime);
     }
 
-    // Le garde a vu le joueur se cacher : s'il arrive à côté, c'est perdu
+    
     private void VerifierCaptureCachette()
     {
         Transform joueur = Joueur;
         if (!_sait || joueur == null || !PlayerHide.JoueurEstCache) return;
 
-        if (Player_controler.DistanceHorizontale(transform.position, joueur.position) <= _rayonCaptureCachette)
+        if (Player_controler.DistanceHorizontale(transform.position, joueur.position) <= _rayonDecouverteCachette)
         {
-            GameState.Instance.GameOver("Un garde t'a trouvé dans ta cachette !");
+            Debug.Log("[Garde " + name + "] a découvert le joueur caché : il le fait sortir !");
+            PlayerHide.ForcerSortie();
+            _dernierePosition = joueur.position;
+
+            if (_role == RoleGarde.Sentinelle && _sentinelleCaptureLaCachette)
+            {
+                GameState.Instance.GameOver("Une sentinelle t'a trouvé dans ta cachette !");
+            }
         }
     }
 
@@ -330,7 +436,7 @@ public class GuardRoles : MonoBehaviour
             Player_controler.DrawCircleXZ(transform.position, _rayonCapture, couleur, 24);
         }
 
-        // Lignes vers le corps du joueur : vert = point visible, rouge = point caché derrière un mur
+
         if (_montrerPointsCorps && Application.isPlaying && _debugValide)
         {
             Vector3 origine = transform.position + Vector3.up * _hauteurYeux;
@@ -340,6 +446,11 @@ public class GuardRoles : MonoBehaviour
                 Gizmos.DrawLine(origine, _pointsDebug[i]);
             }
         }
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Player_controler.DrawCircleXZ(transform.position, _distanceAlerteSonore, new Color(1f, 0.5f, 1f, 0.6f), 40);
     }
 
     private void DessinerCone(float angle, float distance)
@@ -355,8 +466,8 @@ public class GuardRoles : MonoBehaviour
             float a = -angle * 0.5f + angle * i / segments;
             Vector3 point = origine + Quaternion.Euler(0f, a, 0f) * transform.forward * distance;
 
-            if (i == 0 || i == segments) Gizmos.DrawLine(origine, point); // les deux côtés du cône
-            if (i > 0) Gizmos.DrawLine(precedent, point);                  // l'arc
+            if (i == 0 || i == segments) Gizmos.DrawLine(origine, point); 
+            if (i > 0) Gizmos.DrawLine(precedent, point);                  
             precedent = point;
         }
     }

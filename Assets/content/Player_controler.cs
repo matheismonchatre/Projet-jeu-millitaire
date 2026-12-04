@@ -1,13 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// À mettre sur le Joueur. Trouve tout seul les objets interactifs de la scène (aucun Collider ni Layer nécessaire).
-/// Chaque objet interactif décide lui-même si le joueur est assez près (CanInteract).
-/// </summary>
+
 public class Player_controler : MonoBehaviour
 {
-    // Tout le monde (gardes, balles, UI...) retrouve le joueur ici : rien à assigner dans l'Inspector
     public static Player_controler Instance { get; private set; }
 
     [SerializeField, SaisieTouche] private KeyCode interactKey = KeyCode.E;
@@ -17,12 +13,24 @@ public class Player_controler : MonoBehaviour
     private MonoBehaviour _cible;
     private float _timerListe;
 
-    // Texte à afficher à l'écran (lu par UiStage)
+  
     public string PromptActuel => _cible != null ? ((IInteractable)_cible).InteractionPrompt : "";
+
+    public static string NomTouche => Instance != null ? Instance.interactKey.ToString() : "E";
+
+    public static float ProgressionAction { get; private set; } = -1f;
+    public static void DefinirProgression(float valeur) { ProgressionAction = Mathf.Clamp01(valeur); }
+    public static void FinProgression() { ProgressionAction = -1f; }
+
+    public static string Prompt(string action)
+    {
+        return "[" + NomTouche + "] " + action;
+    }
 
     private void Awake()
     {
         Instance = this;
+        ProgressionAction = -1f;
     }
 
     private void OnDestroy()
@@ -37,14 +45,12 @@ public class Player_controler : MonoBehaviour
 
     private void Update()
     {
-        // Pas d'interaction en pause, dans le menu ou sur un écran de fin
         if (GameState.Instance != null && !GameState.Instance.EnCours)
         {
             _cible = null;
             return;
         }
 
-        // On rescanne la scène 1 fois par seconde
         _timerListe -= Time.deltaTime;
         if (_timerListe <= 0f)
         {
@@ -88,7 +94,7 @@ public class Player_controler : MonoBehaviour
             if (mb == null || !mb.isActiveAndEnabled) continue;
 
             IInteractable interactable = (IInteractable)mb;
-            if (!interactable.CanInteract(gameObject)) continue; // trop loin, déjà fait, etc.
+            if (!interactable.CanInteract(gameObject)) continue; 
 
             float distance = DistanceHorizontale(transform.position, mb.transform.position);
             if (distance < meilleureDistance)
@@ -112,14 +118,12 @@ public class Player_controler : MonoBehaviour
         if (afficherLogs) Debug.Log("[Interaction] " + message);
     }
 
-    // ---------- Outils partagés par tous les scripts de zone ----------
 
     public static float DistanceHorizontale(Vector3 a, Vector3 b)
     {
         return Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
     }
 
-    // Dessine une zone : couleur "inside" si le joueur est dedans, sinon "idle"
     public static void DrawZoneJoueur(Vector3 center, float radius, Color idle, Color inside)
     {
         bool dedans = false;

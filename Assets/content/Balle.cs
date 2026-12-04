@@ -1,6 +1,5 @@
 using UnityEngine;
 
-/// <summary>Balle du tireur. Prefab : sphère petite + SphereCollider (Is Trigger) + ce script.</summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Balle : MonoBehaviour
 {
@@ -12,6 +11,8 @@ public class Balle : MonoBehaviour
         Rigidbody rb = GetComponent<Rigidbody>();
         rb.isKinematic = true;
         rb.useGravity = false;
+
+        foreach (Collider c in GetComponentsInChildren<Collider>()) c.isTrigger = true;
     }
 
     private void Start()
@@ -26,7 +27,6 @@ public class Balle : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        // Touche le joueur
         if (other.GetComponentInParent<Player_controler>() != null)
         {
             GameState.Instance.ToucheParBalle();
@@ -34,11 +34,9 @@ public class Balle : MonoBehaviour
             return;
         }
 
-        // On ignore les zones (triggers) et les gardes
         if (other.isTrigger) return;
         if (other.GetComponentInParent<GuardRoles>() != null) return;
 
-        // Mur ou autre obstacle
         Destroy(gameObject);
     }
 }

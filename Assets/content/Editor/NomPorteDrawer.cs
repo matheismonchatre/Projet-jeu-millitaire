@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-// Ce script doit rester dans un dossier nommé "Editor".
 [CustomPropertyDrawer(typeof(NomPorteAttribute))]
 public class NomPorteDrawer : PropertyDrawer
 {

@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.AI;
 
-/// <summary>Fait circuler le garde entre des points, dans l'ordre, et le fait regarder sur les côtés de temps en temps.</summary>
 [RequireComponent(typeof(NavMeshAgent))]
 public class GuardPatrol : MonoBehaviour
 {
@@ -9,14 +8,14 @@ public class GuardPatrol : MonoBehaviour
     [SerializeField] private Transform[] _points;
     [SerializeField] private float _tempsAttente = 1.5f;
     [SerializeField] private bool _allerRetour = false;
-    [SerializeField] private bool _aleatoire = false; // activé par la state machine en alerte
+    [SerializeField] private bool _aleatoire = false;
     [SerializeField] private float _margeArrivee = 0.5f;
 
     [Header("Rotation sur Y")]
     [SerializeField] private float _vitesseRotation = 6f;
-    [SerializeField] private Vector2 _delaiEntreRegards = new Vector2(3f, 6f); // min / max en secondes
-    [SerializeField] private float _angleRegard = 60f;    // angle du coup d'oeil sur le côté
-    [SerializeField] private float _vitesseRegard = 120f; // degrés par seconde
+    [SerializeField] private Vector2 _delaiEntreRegards = new Vector2(3f, 6f); 
+    [SerializeField] private float _angleRegard = 60f;    
+    [SerializeField] private float _vitesseRegard = 120f; 
     [SerializeField] private float _dureeRegard = 1f;
 
     [Header("Debug")]
@@ -27,6 +26,7 @@ public class GuardPatrol : MonoBehaviour
     private int _sens = 1;
     private bool _actif;
     private bool _enAttente;
+    private bool _rotationExterne;
     private float _timerAttente;
     private Vector3 _destination;
 
@@ -43,7 +43,14 @@ public class GuardPatrol : MonoBehaviour
     private void Awake()
     {
         _agent = GetComponent<NavMeshAgent>();
-        _agent.updateRotation = false; // on gère la rotation nous-mêmes (axe Y)
+        _agent.updateRotation = false; 
+
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.isKinematic = true;
+            rb.useGravity = false;
+        }
         VitesseDeBase = _agent.speed;
 
         _dirMarche = DirectionAvant();
@@ -82,11 +89,19 @@ public class GuardPatrol : MonoBehaviour
         _agent.speed = VitesseDeBase * multiplicateur;
     }
 
+    public void DefinirRotationExterne(bool valeur)
+    {
+        _rotationExterne = valeur;
+        if (!valeur) _dirMarche = DirectionAvant();
+    }
+
     private void Update()
     {
-        if (!_actif) return;
+        if (!GameState.PartieEnCours) return; 
 
-        GererRotation();
+        if (!_rotationExterne) GererRotation();
+
+        if (!_actif) return;
 
         if (_enAttente)
         {
@@ -107,7 +122,6 @@ public class GuardPatrol : MonoBehaviour
         }
     }
 
-    // Arrivé = assez près de la destination (plus fiable que remainingDistance seul)
     private bool EstArrive()
     {
         if (_agent.pathPending) return false;
@@ -118,7 +132,6 @@ public class GuardPatrol : MonoBehaviour
 
         if (distance <= _agent.stoppingDistance + _margeArrivee) return true;
 
-        // Pas de chemin (point inaccessible) : on passe au suivant au lieu de rester bloqué
         if (!_agent.hasPath && _agent.velocity.sqrMagnitude < 0.01f)
         {
             Log("Chemin impossible vers le point " + _index + " : vérifie qu'il est sur le NavMesh. On passe au suivant.");
@@ -139,7 +152,6 @@ public class GuardPatrol : MonoBehaviour
 
         Vector3 cible = _points[index].position;
 
-        // On colle le point sur le NavMesh le plus proche (évite les points un peu trop hauts / hors zone)
         if (NavMesh.SamplePosition(cible, out NavMeshHit hit, 3f, NavMesh.AllAreas))
         {
             cible = hit.position;
@@ -158,7 +170,6 @@ public class GuardPatrol : MonoBehaviour
     {
         if (_aleatoire)
         {
-            // Mode alerte : point au hasard (différent du précédent)
             if (_points.Length > 1)
             {
                 int nouveau;
@@ -180,10 +191,8 @@ public class GuardPatrol : MonoBehaviour
         }
     }
 
-    // Le garde s'oriente vers là où il marche, avec parfois un coup d'oeil sur le côté
     private void GererRotation()
     {
-        // Coup d'oeil : attendre -> regarder -> revenir -> attendre...
         _timerRegard -= Time.deltaTime;
         if (_timerRegard <= 0f)
         {
@@ -202,7 +211,6 @@ public class GuardPatrol : MonoBehaviour
         }
         _offsetActuel = Mathf.MoveTowards(_offsetActuel, _offsetCible, _vitesseRegard * Time.deltaTime);
 
-        // Direction de marche (on garde l'ancienne quand le garde est à l'arrêt)
         Vector3 vitesse = _agent.desiredVelocity;
         vitesse.y = 0f;
         if (vitesse.sqrMagnitude > 0.05f) _dirMarche = vitesse.normalized;

@@ -2,18 +2,17 @@ using UnityEngine;
 
 public enum TypeCachette { Armoire, Buisson }
 
-/// <summary>
-/// À mettre sur l'armoire (cube) ou le buisson. E = se cacher, E = ressortir.
-/// Les gardes qui voient le joueur se cacher viennent le chercher quand même.
-/// </summary>
 public class PlayerHide : MonoBehaviour, IInteractable
 {
-    // Les gardes lisent cette valeur pour savoir si le joueur est caché
     public static bool JoueurEstCache { get; private set; }
+    private static PlayerHide s_active;
 
     [Header("Type de cachette")]
     [SerializeField] private TypeCachette _type = TypeCachette.Armoire;
-    [SerializeField] private Transform _pointCachette; // vide = le centre de l'objet
+    [SerializeField] private Transform _pointCachette;
+
+    [Header("Buisson : sortie en se déplaçant")]
+    [SerializeField] private float _delaiAvantSortieMouvement = 0.4f; 
 
     [Header("Zone et Gizmo (Cercle)")]
     [SerializeField] private float _hideRange = 2f;
@@ -22,6 +21,7 @@ public class PlayerHide : MonoBehaviour, IInteractable
 
     private GameObject _occupant;
     private Vector3 _positionAvant;
+    private float _tempsCache;
     private ControleurTopDown _controle;
     private Rigidbody _rb;
     private Collider[] _colliders;
@@ -31,20 +31,35 @@ public class PlayerHide : MonoBehaviour, IInteractable
     {
         get
         {
-            if (_occupant != null) return "[E] Sortir";
-            return _type == TypeCachette.Armoire ? "[E] Se cacher dans l'armoire" : "[E] Se cacher dans le buisson";
+            if (_occupant != null) return Player_controler.Prompt("Sortir");
+            return Player_controler.Prompt(_type == TypeCachette.Armoire ? "Se cacher dans l'armoire" : "Se cacher dans le buisson");
         }
     }
 
     private void Awake()
     {
         JoueurEstCache = false;
+        s_active = null;
+    }
+
+    private void Update()
+    {
+        if (_occupant == null || _type != TypeCachette.Buisson) return;
+        if (GameState.Instance != null && !GameState.Instance.EnCours) return;
+        if (Time.time - _tempsCache < _delaiAvantSortieMouvement) return;
+
+        float h = Input.GetAxisRaw("Horizontal");
+        float v = Input.GetAxisRaw("Vertical");
+        if (Mathf.Abs(h) > 0.1f || Mathf.Abs(v) > 0.1f)
+        {
+            Sortir();
+        }
     }
 
     public bool CanInteract(GameObject interactor)
     {
-        if (_occupant != null) return interactor == _occupant; // seul celui qui est dedans peut sortir
-        if (JoueurEstCache) return false;                       // déjà caché ailleurs
+        if (_occupant != null) return interactor == _occupant; 
+        if (JoueurEstCache) return false;                       
         return Player_controler.DistanceHorizontale(transform.position, interactor.transform.position) <= _hideRange;
     }
 
@@ -56,6 +71,11 @@ public class PlayerHide : MonoBehaviour, IInteractable
         else Sortir();
     }
 
+    public static void ForcerSortie()
+    {
+        if (s_active != null) s_active.Sortir();
+    }
+
     private void Cacher(GameObject joueur)
     {
         _occupant = joueur;
@@ -64,13 +84,15 @@ public class PlayerHide : MonoBehaviour, IInteractable
         _colliders = joueur.GetComponentsInChildren<Collider>();
         _rendus = joueur.GetComponentsInChildren<Renderer>();
 
-        // 1) Les gardes qui voient le joueur MAINTENANT retiendront sa cachette
         foreach (GuardRoles garde in FindObjectsByType<GuardRoles>(FindObjectsSortMode.None))
         {
-            if (garde.VoitJoueur()) garde.MemoriserCachette();
+            if (garde.EnPoursuite || garde.VoitJoueur())
+            {
+                garde.MemoriserCachette();
+                Debug.Log("[PlayerHide] Le garde '" + garde.name + "' sait que le joueur se cache ici.");
+            }
         }
 
-        // 2) On cache et on bloque le joueur
         _positionAvant = joueur.transform.position;
 
         if (_controle != null) _controle.enabled = false;
@@ -87,10 +109,15 @@ public class PlayerHide : MonoBehaviour, IInteractable
         joueur.transform.position = centre;
 
         JoueurEstCache = true;
+        s_active = this;
+        _tempsCache = Time.time;
+        Debug.Log("[PlayerHide] Le joueur se cache dans '" + name + "'");
     }
 
     private void Sortir()
     {
+        if (_occupant == null) return;
+
         _occupant.transform.position = _positionAvant;
 
         foreach (Collider c in _colliders) c.enabled = true;
@@ -99,7 +126,9 @@ public class PlayerHide : MonoBehaviour, IInteractable
         if (_controle != null) _controle.enabled = true;
 
         JoueurEstCache = false;
+        s_active = null;
         _occupant = null;
+        Debug.Log("[PlayerHide] Le joueur sort de '" + name + "'");
     }
 
     private void OnDrawGizmos()

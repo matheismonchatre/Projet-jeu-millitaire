@@ -10,7 +10,7 @@ public class HackScreen : MonoBehaviour, IInteractable
 
     [Header("Piratage")]
     [SerializeField] private float hackDuration = 5f;
-    [SerializeField] private float moveTolerance = 0.3f; // si le joueur bouge plus que ça, le piratage est annulé
+    [SerializeField] private float moveTolerance = 0.3f; 
 
     [Header("Matériau")]
     [SerializeField] private Renderer screenRenderer;
@@ -19,29 +19,42 @@ public class HackScreen : MonoBehaviour, IInteractable
     [Header("Porte à ouvrir (choisir son nom dans la liste)")]
     [SerializeField, NomPorte] private string nomPorte;
 
+    [Header("Son (3D : plus on est loin, moins on l'entend)")]
+    [SerializeField] private AudioClip sonPiratage;
+    [SerializeField, Range(0f, 1f)] private float volumeSon = 1f;
+    [SerializeField] private float distanceSonMax = 15f;
+
     private bool _isHacked;
     private bool _isHacking;
     private float _progress;
+    private AudioSource _source;
 
     public string InteractionPrompt
     {
         get
         {
-            if (_isHacked) return "Écran piraté";
-            if (_isHacking) return "Piratage en cours... " + Mathf.RoundToInt(_progress * 100f) + "%";
-            return "[E] Pirater l'écran";
+            if (_isHacked) return "";
+            if (_isHacking) return "Piratage en cours... reste immobile";
+            return Player_controler.Prompt("Pirater l'écran");
         }
+    }
+
+    private void Awake()
+    {
+        _source = AudioManager.CreerSource3D(gameObject, 1f, distanceSonMax, true);
+        _source.clip = sonPiratage;
+        _source.volume = volumeSon;
     }
 
     public bool CanInteract(GameObject interactor)
     {
-        if (_isHacked || _isHacking) return false;
+        if (_isHacked) return false;
         return Player_controler.DistanceHorizontale(transform.position, interactor.transform.position) <= hackRange;
     }
 
     public void Interact(GameObject interactor)
     {
-        if (!CanInteract(interactor)) return;
+        if (_isHacking || !CanInteract(interactor)) return;
 
         StartCoroutine(HackRoutine(interactor.transform));
     }
@@ -54,6 +67,8 @@ public class HackScreen : MonoBehaviour, IInteractable
         float timer = 0f;
         Vector3 startPosition = player.position;
 
+        if (sonPiratage != null) _source.Play();
+
         while (timer < hackDuration)
         {
             bool leftZone = Player_controler.DistanceHorizontale(player.position, transform.position) > hackRange;
@@ -64,21 +79,26 @@ public class HackScreen : MonoBehaviour, IInteractable
                 Debug.Log("[HackScreen] Piratage annulé : tu as bougé !");
                 _isHacking = false;
                 _progress = 0f;
+                _source.Stop();
+                Player_controler.FinProgression();
                 yield break;
             }
 
             timer += Time.deltaTime;
             _progress = timer / hackDuration;
+            Player_controler.DefinirProgression(_progress);
             yield return null;
         }
 
         _isHacking = false;
         _isHacked = true;
+        _source.Stop();
+        Player_controler.FinProgression();
         Debug.Log("[HackScreen] Piratage terminé !");
 
         if (screenRenderer != null && hackedMaterial != null)
         {
-            screenRenderer.material = hackedMaterial; // montre la réussite
+            screenRenderer.material = hackedMaterial; 
         }
 
         Porte.OuvrirParNom(nomPorte);

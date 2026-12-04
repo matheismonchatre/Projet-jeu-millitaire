@@ -9,7 +9,7 @@ public class PressBTN : MonoBehaviour, IInteractable
     [SerializeField] private Color gizmoPlayerInsideColor = Color.green;
 
     [Header("Bouton")]
-    [SerializeField] private string prompt = "[E] Appuyer sur le bouton";
+    [SerializeField] private string actionNom = "Appuyer sur le bouton";
     [SerializeField] private bool oneUseOnly = true;
 
     [Header("Matériau")]
@@ -24,7 +24,7 @@ public class PressBTN : MonoBehaviour, IInteractable
 
     private bool _alreadyPressed;
 
-    public string InteractionPrompt => _alreadyPressed ? "" : prompt;
+    public string InteractionPrompt => _alreadyPressed ? "" : Player_controler.Prompt(actionNom);
 
     public bool CanInteract(GameObject interactor)
     {
@@ -41,11 +41,11 @@ public class PressBTN : MonoBehaviour, IInteractable
 
         if (buttonRenderer != null && pressedMaterial != null)
         {
-            buttonRenderer.material = pressedMaterial; // montre qu'on a appuyé
-        }
+            buttonRenderer.material = pressedMaterial;
 
-        Porte.OuvrirParNom(nomPorte);
-        onPressed?.Invoke();
+            Porte.OuvrirParNom(nomPorte);
+            onPressed?.Invoke();
+        }
     }
 
     private void OnDrawGizmos()

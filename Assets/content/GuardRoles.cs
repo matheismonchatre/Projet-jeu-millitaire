@@ -239,7 +239,6 @@ public class GuardRoles : MonoBehaviour
         return _sait || VoitJoueur();
     }
 
-    // Appel par PlayerHide 
     public void MemoriserCachette()
     {
         _sait = true;
